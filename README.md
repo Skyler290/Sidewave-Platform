@@ -1,6 +1,8 @@
-# Sidewave
+# Neon Run
 
-Sidewave is a Node.js and MongoDB platform with a shared account for three experiences.
+Neon Run is a mobile-friendly arcade racer. Choose a car and paint color in the garage, then dodge traffic and cones, collect coins, and build your high score. Use the on-screen steering buttons, left/right arrow keys, or A/D; tapping a steering button changes lanes. Turn on Accessible race mode for slower traffic and screen-reader callouts for upcoming lanes. Your car, paint, accessibility setting, and best score are saved in this browser.
+
+The Node.js server and MongoDB-backed Sidewave APIs remain available behind the game frontend.
 
 | Area | Features |
 | --- | --- |

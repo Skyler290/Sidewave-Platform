@@ -2,19 +2,69 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#f8f7f3">
-  <meta name="description" content="Share a moment, find your people, and discover new music on Sidewave.">
-  <title>Sidewave — Community, photos, and music</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#101812">
+  <meta name="description" content="Pick your ride and race the sunset highway.">
+  <title>Neon Run — Arcade Racing</title>
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
-  <a class="skip" href="#content">Skip to content</a>
-  <div id="layout"></div>
-  <audio id="audio" preload="metadata"></audio>
-  <div id="player" hidden></div>
-  <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
-  <div id="toast" role="status" aria-live="polite" hidden></div>
+  <main class="game">
+    <canvas id="race" aria-hidden="true"></canvas>
+    <header class="top-hud">
+      <a class="wordmark" href="#" aria-label="Neon Run home">NEON<span>RUN</span></a>
+      <div class="record">BEST <strong id="best">0</strong></div>
+      <button id="pause" class="icon-button" aria-label="Pause racing" hidden>Ⅱ</button>
+    </header>
+    <div class="run-hud" id="run-hud" hidden>
+      <div><small>DISTANCE</small><strong><span id="distance">0</span><small>m</small></strong></div>
+      <div><small>SCORE</small><strong id="score">0</strong></div>
+      <div><small>COINS</small><strong>◆ <span id="coins">0</span></strong></div>
+    </div>
+    <section class="garage" id="garage">
+      <div class="eyebrow">SUNSET HIGHWAY · ENDLESS RUN</div>
+      <h1>Make the road<br><span>your runway.</span></h1>
+      <p>Dodge traffic. Grab coins. See how far you can go.</p>
+      <div class="customize">
+        <div class="customize-heading"><span>YOUR RIDE</span><span id="car-name">STREET GT</span></div>
+        <div class="car-picker" role="group" aria-label="Choose a car">
+          <button class="car-choice selected" data-car="gt" aria-pressed="true">Street GT</button>
+          <button class="car-choice" data-car="rally" aria-pressed="false">Rally</button>
+          <button class="car-choice" data-car="sport" aria-pressed="false">Sport</button>
+        </div>
+        <div class="customize-heading paint-heading"><span>PAINT</span><span>CHOOSE YOUR COLOR</span></div>
+        <div class="paint-picker" role="group" aria-label="Choose car paint">
+          <button class="paint selected" data-color="#ff4f68" style="--paint:#ff4f68" aria-label="Coral red" aria-pressed="true"></button>
+          <button class="paint" data-color="#35d8c0" style="--paint:#35d8c0" aria-label="Mint green" aria-pressed="false"></button>
+          <button class="paint" data-color="#f6bd4b" style="--paint:#f6bd4b" aria-label="Sunshine yellow" aria-pressed="false"></button>
+          <button class="paint" data-color="#7a8cff" style="--paint:#7a8cff" aria-label="Electric blue" aria-pressed="false"></button>
+          <button class="paint" data-color="#c77dff" style="--paint:#c77dff" aria-label="Neon purple" aria-pressed="false"></button>
+        </div>
+      </div>
+      <label class="assist-option">
+        <input id="assist-mode" type="checkbox">
+        <span><strong>Accessible race mode</strong><small>Slower pace and screen-reader lane callouts</small></span>
+      </label>
+      <button id="start" class="start-button">START RACING <span>→</span></button>
+      <div class="controls-hint">← → OR A / D TO STEER <span>·</span> TAP OR HOLD THE ARROWS</div>
+    </section>
+    <section class="result-card" id="result" hidden>
+      <div class="eyebrow" id="result-kicker">RUN OVER</div>
+      <h2 id="result-title">Nice drive!</h2>
+      <p class="result-distance"><span id="final-distance">0</span><small> METERS</small></p>
+      <div class="result-stats"><span>Score <strong id="final-score">0</strong></span><span>Coins <strong id="final-coins">0</strong></span></div>
+      <button id="again" class="start-button">RACE AGAIN <span>↻</span></button>
+      <button id="garage-button" class="garage-button">BACK TO GARAGE</button>
+    </section>
+    <div class="touch-controls" id="touch-controls" hidden>
+      <button data-steer="-1" aria-label="Steer left; tap to change lanes, hold to steer">←</button>
+      <button data-steer="1" aria-label="Steer right; tap to change lanes, hold to steer">→</button>
+    </div>
+    <div class="pause-screen" id="pause-screen" hidden>
+      <div class="pause-card"><span>TAKE A BREATHER</span><h2>Paused</h2><button id="resume" class="start-button">KEEP RACING</button></div>
+    </div>
+  </main>
+  <p id="game-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true">Neon Run garage. Choose a car and paint, then start racing. Use the arrow keys or A and D to steer.</p>
 </body>
 </html>

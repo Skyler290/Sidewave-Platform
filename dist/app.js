@@ -1,578 +1,512 @@
-import { canPlay, collection, creditPacks, eligible, features, plans, tracks } from './content.js';
-
-const icons = {
-  logo: '<path d="M3 15c2.1 0 2.1-6 4.4-6 2.4 0 2.1 8 4.6 8s2.4-10 4.6-10c2 0 2.1 6 4.4 6"/>',
-  home: '<path d="m3 10 9-7 9 7v10H3zm6 10v-7h6v7"/>',
-  people: '<circle cx="9" cy="8" r="3"/><path d="M3 21v-2c0-3 2-5 5-5h2c3 0 5 2 5 5v2m2-16a3 3 0 0 1 0 6m1 3c2 0 3 2 3 5"/>',
-  photo: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m21 17-6-6-8 9"/>',
-  music: '<path d="M9 17V6l11-2v11"/><ellipse cx="6" cy="17" rx="3" ry="2.5"/><ellipse cx="17" cy="15" rx="3" ry="2.5"/>',
-  settings: '<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.5" fill="currentColor"/><circle cx="15" cy="17" r="2.5" fill="currentColor"/>',
-  credit: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18m-14 5h3"/>',
-  search: '<circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/>',
-  play: '<path fill="currentColor" stroke="none" d="M8 4.5v15l12-7.5z"/>',
-  pause: '<path d="M9 5v14m6-14v14" stroke-width="3"/>',
-  heart: '<path d="M20.5 5.8a5 5 0 0 0-7.1 0L12 7.2l-1.4-1.4a5 5 0 1 0-7.1 7.1L12 21l8.5-8.1a5 5 0 0 0 0-7.1Z"/>',
-  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>',
-  close: '<path d="m6 6 12 12m0-12L6 18"/>',
-  more: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.5"/>',
-  left: '<path d="m15 6-6 6 6 6"/>',
-  next: '<path fill="currentColor" stroke="none" d="M5 5v14l11-7z"/><path d="M19 6v12"/>',
-  previous: '<path fill="currentColor" stroke="none" d="M19 5v14L8 12z"/><path d="M5 6v12"/>',
-  volume: '<path d="M4 10v4h4l5 4V6l-5 4zm12-1a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12"/>',
-  mute: '<path d="M4 10v4h4l5 4V6l-5 4zm12 0 4 4m0-4-4 4"/>',
-  check: '<path d="m5 12 4 4L19 6"/>',
-  wave: '<path d="M4 11v2m4-6v10m4-13v16m4-11v6m4-4v2"/>'
+const canvas = document.querySelector('#race');
+const ctx = canvas.getContext('2d');
+const garage = document.querySelector('#garage');
+const result = document.querySelector('#result');
+const runHud = document.querySelector('#run-hud');
+const touchControls = document.querySelector('#touch-controls');
+const pauseScreen = document.querySelector('#pause-screen');
+const gameStatus = document.querySelector('#game-status');
+const cars = {
+  gt: { name: 'STREET GT', speed: 1, handling: 1 },
+  rally: { name: 'RALLY', speed: .92, handling: 1.25 },
+  sport: { name: 'SPORT', speed: 1.13, handling: .88 }
 };
 
-const icon = id => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + icons[id] + '</svg>';
-const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
-const layout = document.querySelector('#layout');
-const dialog = document.querySelector('#dialog');
-const audio = document.querySelector('#audio');
-const player = document.querySelector('#player');
-const toast = document.querySelector('#toast');
-const price = cents => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(cents / 100);
-const dateLabel = input => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(input));
-const clock = seconds => Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0');
-const names = { home: 'Home', community: 'Commons', photos: 'Stillroom', music: 'Lowline', account: 'Settings', billing: 'Membership', member: 'Profile', search: 'Search' };
-const userRoute = username => 'member/' + esc(username);
+const state = {
+  mode: 'garage',
+  car: localStorage.getItem('neonrun-car') || 'gt',
+  color: localStorage.getItem('neonrun-color') || '#ff4f68',
+  distance: 0,
+  coins: 0,
+  score: 0,
+  best: Number(localStorage.getItem('neonrun-best')) || 0,
+  assist: localStorage.getItem('neonrun-assist') === 'true',
+  playerX: 0,
+  steering: 0,
+  obstacles: [],
+  spawnIn: 0,
+  elapsed: 0,
+  lastMilestone: 0,
+  lastFrame: 0,
+  roadOffset: 0,
+  keys: new Set()
+};
 
-const state = { account: null, payments: false, connecting: true, failure: '', data: null, error: '', current: null, search: '', photoMode: 'all' };
-let epoch = 0;
-let busy = false;
-let hideToast;
-let photoObjectUrl;
-let checkoutAttempt;
-const currentRoute = () => location.hash.slice(1) || 'home';
-const page = () => currentRoute().split('/')[0];
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+const random = (min, max) => Math.random() * (max - min) + min;
+const announce = message => { gameStatus.textContent = message; };
 
-function flash(message) {
-  clearTimeout(hideToast);
-  toast.textContent = message;
-  toast.hidden = false;
-  hideToast = setTimeout(() => { toast.hidden = true; }, 4300);
+function resize() {
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(canvas.clientWidth * ratio);
+  canvas.height = Math.round(canvas.clientHeight * ratio);
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
 }
 
-async function api(path, body) {
-  const multipart = body instanceof FormData;
-  const response = await fetch('/api/' + path, body === undefined ? { cache: 'no-store' } : {
-    method: 'POST', ...(multipart ? {} : { headers: { 'Content-Type': 'application/json' } }),
-    body: multipart ? body : JSON.stringify(body)
-  });
-  const value = await response.json();
-  if (!response.ok) throw new Error(value.error || 'Please try again.');
-  return value;
+function roadMetrics(y) {
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  const horizon = height * .26;
+  const depth = clamp((y - horizon) / (height - horizon), 0, 1);
+  const halfRoad = width * (.09 + depth * .35);
+  const bend = Math.sin(state.distance * .001 + depth * 1.3) * width * .045 * depth;
+  return { center: width / 2 + bend, halfRoad, depth, horizon };
 }
 
-function button(label, action, type = '', glyph = '', attrs = '') {
-  return `<button type="button" class="button ${type}" data-action="${action}" ${attrs}>${glyph ? icon(glyph) : ''}${label}</button>`;
+function roundedRect(x, y, width, height, radius) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, width, height, radius);
 }
 
-function link(label, route, type = '', glyph = '') {
-  return `<a class="button ${type}" href="#${route}">${glyph ? icon(glyph) : ''}${label}</a>`;
-}
+function drawRoad() {
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  const { horizon } = roadMetrics(height);
+  const ground = ctx.createLinearGradient(0, horizon, 0, height);
+  ground.addColorStop(0, '#425c42');
+  ground.addColorStop(1, '#182b24');
+  ctx.fillStyle = ground;
+  ctx.fillRect(0, horizon, width, height - horizon);
 
-function initials(name) {
-  return String(name).trim().split(/\s+/).slice(0, 2).map(word => esc(word[0]?.toUpperCase())).join('');
-}
+  const sky = ctx.createLinearGradient(0, 0, 0, horizon + 40);
+  sky.addColorStop(0, '#162d45');
+  sky.addColorStop(.58, '#ad6370');
+  sky.addColorStop(1, '#f2a462');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, width, horizon + 40);
 
-function avatar(name, size = '') {
-  return '<span class="avatar ' + size + '" aria-hidden="true">' + initials(name) + '</span>';
-}
+  const sunX = width * .73;
+  const sunY = horizon * .72;
+  const sunGlow = ctx.createRadialGradient(sunX, sunY, 2, sunX, sunY, width * .15);
+  sunGlow.addColorStop(0, '#ffd88c88');
+  sunGlow.addColorStop(1, '#ffd88c00');
+  ctx.fillStyle = sunGlow;
+  ctx.fillRect(sunX - width * .16, sunY - width * .16, width * .32, width * .32);
+  ctx.fillStyle = '#ffdaa0';
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, Math.max(12, width * .027), 0, Math.PI * 2);
+  ctx.fill();
 
-function heading(title, description, action = '') {
-  return `<header class="page-heading"><div><h1>${title}</h1><p>${description}</p></div>${action}</header>`;
-}
+  const farCenter = roadMetrics(horizon).center;
+  ctx.fillStyle = '#29364a';
+  ctx.beginPath();
+  ctx.moveTo(0, horizon);
+  ctx.lineTo(width * .12, horizon * .62);
+  ctx.lineTo(width * .29, horizon);
+  ctx.lineTo(width * .47, horizon * .55);
+  ctx.lineTo(width * .7, horizon);
+  ctx.lineTo(width * .86, horizon * .66);
+  ctx.lineTo(width, horizon);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#38453e';
+  ctx.beginPath();
+  ctx.moveTo(0, horizon);
+  ctx.lineTo(width * .19, horizon * .72);
+  ctx.lineTo(width * .38, horizon);
+  ctx.lineTo(width * .59, horizon * .72);
+  ctx.lineTo(width * .82, horizon);
+  ctx.lineTo(width, horizon * .7);
+  ctx.lineTo(width, height);
+  ctx.lineTo(0, height);
+  ctx.closePath();
+  ctx.fill();
 
-function nav(label, route, glyph) {
-  return `<a class="nav-link" href="#${route}"${page() === route ? ' aria-current="page"' : ''}>${icon(glyph)}<span>${label}</span></a>`;
-}
-
-function render() {
-  const focusedAction = layout.contains(document.activeElement) && document.activeElement.dataset.action;
-  const route = page();
-  const pages = { home, community, photos, music, billing, account, member, search };
-  const body = state.connecting ? '<section class="panel"><p role="status">Connecting to Sidewave…</p></section>'
-    : state.failure ? '<section class="panel"><h1>Connection unavailable</h1><p>' + esc(state.failure) + '</p>' + button('Retry', 'retry', 'primary') + '</section>'
-    : state.error ? '<section class="panel"><h1>' + (names[route] || 'Sidewave') + '</h1><p>' + esc(state.error) + '</p>' + button('Retry', 'refresh') + '</section>'
-    : Object.hasOwn(pages, route) ? pages[route]() : home();
-  layout.innerHTML = `<div class="shell">
-    <aside class="sidebar">
-      <a class="logo" href="#home"><span>${icon('logo')}</span>Sidewave</a>
-      <nav aria-label="Main navigation">
-        ${nav('Home', 'home', 'home')}
-        <div class="nav-label">Discover</div>
-        ${nav('Commons', 'community', 'people')}${nav('Stillroom', 'photos', 'photo')}${nav('Lowline', 'music', 'music')}
-        <div class="nav-label">Account</div>
-        ${nav('Membership', 'billing', 'credit')}${nav('Settings', 'account', 'settings')}
-      </nav>
-      <div class="sidebar-bottom">${state.account
-        ? '<a href="#' + userRoute(state.account.username) + '" class="profile-link">' + avatar(state.account.name) + '<span><strong>' + esc(state.account.name) + '</strong><small>@' + esc(state.account.username) + '</small></span></a>'
-        : '<p>Join Sidewave to start posting, saving photos, and connecting with members.</p>' + button('Create account', 'signup', 'primary wide')}</div>
-    </aside>
-    <div class="main-shell">
-      <header class="topbar">
-        <span class="breadcrumb">${names[route] || 'Home'}</span>
-        <form class="search-form" data-form="search">${icon('search')}<input type="search" name="query" aria-label="Search members by username" placeholder="Search members" value="${esc(state.search)}" required></form>
-        <div class="top-actions">${state.account
-          ? '<a class="profile-mini" href="#' + userRoute(state.account.username) + '" aria-label="My profile">' + avatar(state.account.name) + '</a>'
-          : button('Sign in', 'login', 'plain') + button('Join Sidewave', 'signup', 'primary compact')}</div>
-      </header>
-      <main id="content" tabindex="-1">${body}</main>
-    </div></div>`;
-  if (focusedAction) [...layout.querySelectorAll('[data-action]')].find(element => element.dataset.action === focusedAction)?.focus({ preventScroll: true });
-}
-
-function featured() {
-  return `<section class="hero">
-    <div class="hero-copy"><span class="hero-label">${icon('wave')} Featured on Lowline</span>
-      <h1>Afterglow</h1>
-      <p>Warm synths and a slow pulse from Circuit Atlas.</p>
-      <div class="actions">${button('Play track', 'play/afterglow', 'lime', 'play')}${link('Browse music', 'music', 'hero-link')}</div>
-    </div><span class="hero-album">AN OPEN WINDOW <span>·</span> CIRCUIT ATLAS</span>
-  </section>`;
-}
-
-function titleRow(title, action = '') {
-  return '<div class="section-title"><h2>' + title + '</h2>' + action + '</div>';
-}
-
-function home() {
-  return `<div class="dashboard">
-    <div class="stack gap">
-      ${featured()}
-      <section>${titleRow('From the community', link('Open Commons', 'community', 'text'))}
-        ${state.data?.feed?.items.length ? state.data.feed.items.slice(0, 2).map(post).join('') :
-          `<article class="panel empty"><div class="feature-icon lilac">${icon('people')}</div><div><h3>Start a conversation</h3><p>Share something with the Sidewave community.</p></div>${link('Open feed', 'community', 'secondary')}</article>`}
-      </section>
-      <section>${titleRow('Field Notes', link('Open Stillroom', 'photos', 'text'))}<div class="photo-grid small-grid">${collection.map(photo => photoCard(photo, true)).join('')}</div></section>
-    </div>
-    <aside class="stack gap right-rail">
-      <section class="panel tight">
-        ${titleRow('In rotation', link('All tracks', 'music', 'text'))}
-        ${tracks.map(track => trackRow(track, true)).join('')}
-      </section>
-      <section class="panel explorer">
-        <h2>Explore Sidewave</h2>
-        <a href="#community"><span class="feature-icon lilac">${icon('people')}</span><span><strong>Commons</strong><small>Posts and member profiles</small></span></a>
-        <a href="#photos"><span class="feature-icon sage">${icon('photo')}</span><span><strong>Stillroom</strong><small>Photos and collections</small></span></a>
-        <a href="#music"><span class="feature-icon peach">${icon('music')}</span><span><strong>Lowline</strong><small>Original tracks and previews</small></span></a>
-      </section>
-    </aside></div>`;
-}
-
-function post(item) {
-  return `<article class="panel post">
-    <header><a class="identity" href="#${userRoute(item.author.username)}">${avatar(item.author.name)}<span><strong>${esc(item.author.name)}</strong><small>@${esc(item.author.username)} · ${dateLabel(item.date)}</small></span></a>
-    ${item.own ? button(icon('more'), 'remove/' + item.id, 'icon quiet', '', 'aria-label="Manage post"') : ''}</header>
-    <p>${esc(item.text)}</p></article>`;
-}
-
-function composer() {
-  return state.account ? `<form class="panel post composer" data-form="post">
-    <label class="field"><span>New post</span><textarea name="text" rows="3" maxlength="500" placeholder="Share an update…" required></textarea></label>
-    <div class="form-end"><span class="muted">${state.account.visibility === 'private' ? 'Approved connections' : 'Public'}</span><button class="button primary">Publish post</button></div></form>`
-    : `<article class="panel empty"><div><h3>Join the conversation</h3><p>Sign in to post and connect with members.</p></div>${button('Create account', 'signup', 'primary')}</article>`;
-}
-
-function community() {
-  const items = state.data?.feed?.items ?? [];
-  return heading('Commons', 'Updates from across the community.')
-    + '<div class="feed-column stack">' + composer() + (items.length ? items.map(post).join('') : '<p class="empty-note">No posts yet. New public updates will appear here.</p>')
-    + (state.data?.feed?.next ? button('Load more posts', 'more', 'secondary') : '') + '</div>';
-}
-
-function photoCard(item, editorial = false) {
-  const id = editorial ? 'field-' + item.id : item.id;
-  const src = editorial ? '/media/' + item.id + '.jpg' : '/api/photo/' + id;
-  const saved = state.account?.favorites.includes(id);
-  const caption = editorial ? item.title : item.text;
-  return `<article class="photo-card">
-    <button type="button" class="photo-open" data-action="photo/${id}" aria-label="Open ${esc(caption || 'photo')}"><img src="${src}" loading="lazy" alt="${esc(editorial ? item.alt : caption || 'Member photo')}"></button>
-    <div class="photo-meta"><div><strong>${esc(caption || 'Untitled')}</strong><small>${editorial ? 'Field Notes' : '<a href="#' + userRoute(item.author.username) + '">@' + esc(item.author.username) + '</a>'}</small></div>
-    <div class="photo-actions">${button(icon('heart'), 'favorite/' + id, 'icon quiet' + (saved ? ' saved' : ''), '', 'aria-label="' + (saved ? 'Remove favorite' : 'Save photo') + '" aria-pressed="' + Boolean(saved) + '"')}${item.own ? button(icon('more'), 'remove/' + id, 'icon quiet', '', 'aria-label="Manage photo"') : ''}</div></div></article>`;
-}
-
-function photos() {
-  const saved = state.photoMode === 'saved';
-  const items = state.data?.feed?.items ?? [];
-  const field = saved ? collection.filter(photo => state.account?.favorites.includes('field-' + photo.id)) : collection;
-  return heading('Stillroom', 'Photo collections and moments from the community.', button('Share a photo', 'upload', 'primary', 'plus'))
-    + `<div class="tabs">${button('Discover', 'photos/all', saved ? 'plain' : 'selected')}${button('Saved photos', 'photos/saved', saved ? 'selected' : 'plain')}</div>
-    ${field.length ? '<section class="stack"><h2>' + (saved ? 'Saved from Field Notes' : 'Field Notes') + '</h2><div class="photo-grid">' + field.map(photo => photoCard(photo, true)).join('') + '</div></section>' : ''}
-    <section class="section stack"><h2>${saved ? 'Saved from the community' : 'Community photos'}</h2>
-    ${items.length ? '<div class="photo-grid">' + items.map(item => photoCard(item)).join('') + '</div>' : '<p class="empty-note">' + (saved ? 'Save a photo to find it here.' : 'Be the first to share a photo.') + '</p>'}
-    ${state.data?.feed?.next ? button('Load more photos', 'more', 'secondary') : ''}</section>`;
-}
-
-function trackRow(track, compact = false) {
-  const access = canPlay(state.account, track);
-  const label = access ? 'Play ' + track.title : 'Play ' + track.title + ' preview';
-  return `<div class="track${compact ? ' compact-track' : ''}">
-    <img src="/media/${track.artwork}.jpg" alt="" loading="lazy"><div><strong>${track.title}</strong><small>${track.artist}${compact ? '' : ' · ' + track.album}</small></div>
-    ${compact ? '' : '<span class="track-length">' + (access ? clock(track.length) : '0:12 preview') + '</span>'}
-    ${!access && !compact ? button('Unlock · ' + track.credits + ' credits', 'unlock/' + track.id, 'secondary credit-button') : ''}
-    ${button(icon('play'), 'play/' + track.id, 'icon track-play', '', 'aria-label="' + label + '"')}
-  </div>`;
-}
-
-function music() {
-  return heading('Lowline', 'Original recordings from the Sidewave catalog.')
-    + featured() + '<section class="panel section"><h2>All tracks</h2>' + tracks.map(track => trackRow(track)).join('') + '</section>'
-    + (state.account && eligible(state.account.plan, 'plus') && state.account.flags.listeningHistory ? '<section class="section panel"><h2>Listening history</h2>' +
-      (state.account.history.length ? state.account.history.map(entry => {
-        const track = tracks.find(item => item.id === entry.id);
-        return track ? '<div class="list-row"><strong>' + track.title + '</strong><small>' + dateLabel(entry.at) + '</small></div>' : '';
-      }).join('') : '<p class="muted">Tracks you play appear here.</p>') + '</section>' : '');
-}
-
-function billing() {
-  return heading('Membership', 'Choose a plan or buy credits to unlock individual tracks.')
-    + (!state.payments ? '<p class="info">Checkout is currently unavailable. Free accounts can browse and share content.</p>' : '')
-    + `<div class="plan-grid">${plans.map(plan => {
-      const active = (state.account?.plan || 'free') === plan.id;
-      return `<article class="plan panel ${plan.id === 'plus' ? 'featured-plan' : ''}">
-        <div class="plan-title"><h2>${plan.label}</h2>${active ? '<span class="pill">Current plan</span>' : ''}</div>
-        <div class="amount">${price(plan.cents)}<small> / month</small></div><ul>${plan.features.map(item => '<li>' + icon('check') + item + '</li>').join('')}</ul>
-        ${plan.cents && !active ? (state.account && state.account.plan !== 'free'
-          ? button('Manage subscription', 'portal', 'secondary', '', state.payments ? '' : 'disabled')
-          : button('Choose ' + plan.label, 'checkout/' + plan.id, 'primary', '', state.payments ? '' : 'disabled')) : ''}
-      </article>`;
-    }).join('')}</div>
-    ${state.account?.billingProfile ? '<div class="actions">' + button('Manage billing', 'portal', 'secondary', '', state.payments ? '' : 'disabled') + '</div>' : ''}
-    <section class="section stack">
-      ${titleRow('Credit packs', state.account ? '<div class="actions inline"><span class="pill">' + state.account.credits + ' credits available</span>' + button('Refresh balance', 'sync-account', 'text') + '</div>' : '')}
-      <div class="plan-grid">${creditPacks.map(pack => `<article class="plan panel"><h3>${pack.credits} credits</h3><p>${price(pack.cents)} USD</p>${button('Buy credits', 'checkout/' + pack.id, 'secondary', '', state.payments ? '' : 'disabled')}</article>`).join('')}</div>
-    </section>
-    ${state.account ? '<section class="section panel"><h2>Credit purchases</h2>' + (state.data?.receipts?.length ? state.data.receipts.map(receipt => '<div class="list-row"><strong>+' + receipt.credits + ' credits</strong><span>' + dateLabel(receipt.createdAt) + '</span></div>').join('') : '<p class="muted">Completed purchases appear here.</p>') + '</section>' : ''}`;
-}
-
-function account() {
-  const me = state.account;
-  if (!me) return heading('Your account', 'Set up your profile and choose who can see your updates.') + '<div class="panel actions">' + button('Create account', 'signup', 'primary') + button('Sign in', 'login', 'secondary') + '</div>';
-  const connections = state.data?.connections ?? [];
-  return heading('Settings', 'Manage your profile, connections, and preferences.', button('Sign out', 'logout', 'secondary'))
-    + `<div class="settings-grid"><section class="panel"><h2>Profile</h2>
-      <form class="stack" data-form="settings">
-        <label class="field">Display name<input name="name" value="${esc(me.name)}" minlength="2" maxlength="45" required></label>
-        <label class="field">Bio<textarea name="bio" rows="2" maxlength="160">${esc(me.bio)}</textarea></label>
-        <label class="field">Profile visibility<select name="visibility"><option value="public"${me.visibility === 'public' ? ' selected' : ''}>Public</option><option value="private"${me.visibility === 'private' ? ' selected' : ''}>Approved connections only</option></select></label>
-        <p class="muted">Your username and display name appear in search. The visibility setting applies to your bio, posts, and photos.</p>
-        <button class="button primary">Save profile</button>
-      </form></section>
-      <div class="stack"><section class="panel"><h2>Connections</h2>
-        ${connections.length ? connections.map(item => `<div class="list-row"><a href="#${userRoute(item.username)}">${esc(item.name)}<small>@${esc(item.username)}</small></a><div class="actions">
-          ${item.status === 'pending' ? button('Approve', 'approve/' + esc(item.username), 'primary compact') : '<span class="pill">Approved</span>'}
-          ${button(item.status === 'pending' ? 'Decline' : 'Remove', 'drop/' + esc(item.username), 'secondary compact')}</div></div>`).join('') : '<p class="muted">Connection requests appear here.</p>'}
-      </section><section class="panel"><h2>Features</h2>
-        ${features.map(feature => {
-          const access = eligible(me.plan, feature.plan);
-          const enabled = access && me.flags[feature.id];
-          return `<div class="list-row"><div><strong>${feature.name}</strong><small>${feature.description}</small></div>
-            ${access ? button(enabled ? 'On' : 'Off', 'flag/' + feature.id, 'secondary', '', 'aria-label="' + feature.name + '" aria-pressed="' + enabled + '"') : '<span class="pill">' + plans.find(plan => plan.id === feature.plan).label + '</span>'}</div>`;
-        }).join('')}
-      </section></div></div>`;
-}
-
-function member() {
-  const profile = state.data?.member;
-  if (!profile) return heading('Member profile', 'Loading profile…');
-  const action = profile.own ? link('Edit profile', 'account', 'secondary')
-    : profile.connection ? button(profile.connection === 'approved' ? 'Disconnect' : 'Cancel request', 'withdraw/' + esc(profile.username), 'secondary')
-      : button('Request connection', 'connect/' + esc(profile.username), 'primary', 'plus');
-  const entries = state.data.feed?.items ?? [];
-  const pictures = state.data.photos?.items ?? [];
-  return `<section class="panel member-header">${avatar(profile.name, 'large')}
-    <div><h1>${esc(profile.name)}</h1><p>@${esc(profile.username)} ${profile.visibility === 'private' ? ' · Private profile' : ''}</p>
-    ${profile.bio ? '<p>' + esc(profile.bio) + '</p>' : ''}</div>${action}</section>
-    ${profile.visible ? '<section class="section stack"><h2>Posts</h2>' + (entries.length ? entries.map(post).join('') : '<p class="muted">No posts yet.</p>') +
-      (state.data.feed.next ? button('Load more posts', 'profile-posts', 'secondary') : '') + '</section><section class="section stack"><h2>Photos</h2>' +
-      (pictures.length ? '<div class="photo-grid">' + pictures.map(item => photoCard(item)).join('') + '</div>' : '<p class="muted">No photos yet.</p>') +
-      (state.data.photos.next ? button('Load more photos', 'profile-photos', 'secondary') : '') + '</section>'
-      : '<section class="panel section empty">' + icon('lock') + '<div><h2>Private profile</h2><p>Request a connection to see this member’s posts and photos.</p></div></section>'}`;
-}
-
-function search() {
-  const results = state.data?.members;
-  return heading('Find members', state.search ? 'Usernames starting with “' + esc(state.search) + '”' : 'Enter a username in the search bar.')
-    + (results?.length ? '<div class="panel">' + results.map(person => '<a class="list-row identity" href="#' + userRoute(person.username) + '">' + avatar(person.name) + '<span><strong>' + esc(person.name) + '</strong><small>@' + esc(person.username) + '</small></span></a>').join('') + '</div>'
-    : '<p class="empty-note">' + (results ? 'No members found.' : 'Search results appear here.') + '</p>');
-}
-
-async function refresh() {
-  const version = ++epoch;
-  state.error = '';
-  const route = page();
-  let data = {};
-  try {
-    if (['home', 'community'].includes(route)) data.feed = await api('feed?kind=post');
-    if (route === 'photos') data.feed = await api('feed?kind=photo' + (state.photoMode === 'saved' ? '&saved=1' : ''));
-    if (route === 'billing' && state.account) data = await api('receipts');
-    if (route === 'account' && state.account) data = await api('connections');
-    if (route === 'search' && state.search) data = await api('members?q=' + encodeURIComponent(state.search));
-    if (route === 'member') {
-      const username = encodeURIComponent(currentRoute().split('/')[1] ?? '');
-      ({ member: data.member } = await api('member/' + username));
-      if (data.member.visible) [data.feed, data.photos] = await Promise.all([api('feed?kind=post&member=' + username), api('feed?kind=photo&member=' + username)]);
-    }
-  } catch (error) {
-    if (version === epoch) state.error = error.message;
+  const roadTop = roadMetrics(horizon);
+  const roadBottom = roadMetrics(height);
+  ctx.fillStyle = '#333b45';
+  ctx.beginPath();
+  ctx.moveTo(roadTop.center - roadTop.halfRoad, horizon);
+  ctx.lineTo(roadTop.center + roadTop.halfRoad, horizon);
+  ctx.lineTo(roadBottom.center + roadBottom.halfRoad, height);
+  ctx.lineTo(roadBottom.center - roadBottom.halfRoad, height);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#f6d79c';
+  ctx.lineWidth = Math.max(2, width * .004);
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(roadTop.center + roadTop.halfRoad * side, horizon);
+    ctx.lineTo(roadBottom.center + roadBottom.halfRoad * side, height);
+    ctx.stroke();
   }
-  if (version !== epoch) return;
-  state.data = data;
-  render();
+
+  const stripeStep = 82;
+  const offset = state.roadOffset % stripeStep;
+  for (let y = horizon + offset; y < height; y += stripeStep) {
+    const m = roadMetrics(y);
+    const dashH = 8 + m.depth * 28;
+    for (const lane of [-1 / 3, 1 / 3]) {
+      ctx.fillStyle = '#f4f1d9cc';
+      ctx.fillRect(m.center + lane * m.halfRoad, y, 2 + m.depth * 3, dashH);
+    }
+    const markerWidth = 2 + m.depth * 9;
+    ctx.fillStyle = '#dfd6a5';
+    ctx.fillRect(m.center - m.halfRoad - markerWidth * 2.4, y, markerWidth, dashH * .45);
+    ctx.fillRect(m.center + m.halfRoad + markerWidth * 1.4, y, markerWidth, dashH * .45);
+  }
+
+  drawTrees(horizon, height);
 }
 
-function modal(title, body) {
-  dialog.innerHTML = '<div class="dialog-title"><h2 id="dialog-title">' + title + '</h2>' + button(icon('close'), 'close', 'icon quiet', '', 'aria-label="Close dialog"') + '</div>' + body;
-  if (!dialog.open) dialog.showModal();
-}
-
-function auth(mode = 'login') {
-  const create = mode === 'signup';
-  modal(create ? 'Create your account' : 'Welcome back', `<form class="stack" data-form="${mode}">
-    ${create ? '<label class="field">Display name<input name="name" required minlength="2" maxlength="45" autocomplete="name"></label>' : ''}
-    <label class="field">Username<input name="username" required minlength="3" maxlength="24" pattern="[a-zA-Z0-9][a-zA-Z0-9_\\-]{2,23}" autocomplete="username" autocapitalize="off"></label>
-    <label class="field">Password<input name="password" type="password" maxlength="128" ${create ? 'minlength="12" autocomplete="new-password" placeholder="At least 12 characters"' : 'autocomplete="current-password"'} required></label>
-    <p class="error" data-error role="alert" hidden></p><button class="button primary wide">${create ? 'Create account' : 'Sign in'}</button>
-    </form><div class="form-end">${create ? button('Already a member? Sign in', 'login', 'text') : button('New to Sidewave? Create an account', 'signup', 'text')}</div>`);
-}
-
-function openPhoto(id) {
-  const editorial = collection.find(item => 'field-' + item.id === id);
-  const photo = editorial ?? [...(state.data?.feed?.items ?? []), ...(state.data?.photos?.items ?? [])].find(item => item.id === id);
-  if (!photo) return;
-  modal(esc(editorial ? photo.title : photo.text || 'Photo'), '<img class="full-photo" src="' + (editorial ? '/media/' + photo.id + '.jpg' : '/api/photo/' + id) + '" alt="' + esc(editorial ? photo.alt : photo.text || 'Member photo') + '">');
-}
-
-function uploadDialog() {
-  modal('Share a photo', `<form class="stack" data-form="upload">
-    <label class="field">Photo<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" required></label>
-    <p class="muted">JPEG, PNG, or WebP, up to 5 MB.</p>
-    <img id="upload-preview" alt="Selected photo" hidden>
-    <label class="field">Caption<textarea name="caption" maxlength="280" rows="2"></textarea></label>
-    <p class="muted">${state.account.visibility === 'private' ? 'Visible to approved connections.' : 'This photo will appear on your public profile.'}</p>
-    <p class="error" data-error role="alert" hidden></p>
-    <button class="button primary">Publish photo</button></form>`);
+function drawTrees(horizon, height) {
+  const width = canvas.clientWidth;
+  for (let index = 0; index < 14; index++) {
+    const phase = ((index * 117 + state.roadOffset * .55) % (height - horizon));
+    const y = horizon + phase;
+    const metrics = roadMetrics(y);
+    const scale = .12 + metrics.depth * .72;
+    for (const side of [-1, 1]) {
+      const x = metrics.center + side * (metrics.halfRoad + width * (.04 + scale * .09));
+      ctx.fillStyle = '#182d28';
+      ctx.beginPath();
+      ctx.moveTo(x, y - 28 * scale);
+      ctx.lineTo(x - 15 * scale, y + 3 * scale);
+      ctx.lineTo(x + 15 * scale, y + 3 * scale);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#263d32';
+      ctx.beginPath();
+      ctx.moveTo(x, y - 17 * scale);
+      ctx.lineTo(x - 20 * scale, y + 15 * scale);
+      ctx.lineTo(x + 20 * scale, y + 15 * scale);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
 }
 
 function drawPlayer() {
-  if (!state.current) { player.hidden = true; document.body.classList.remove('has-player'); return; }
-  const { track, full } = state.current;
-  player.hidden = false;
-  document.body.classList.add('has-player');
-  player.innerHTML = `<div class="now-playing"><img src="/media/${track.artwork}.jpg" alt=""><div><strong>${track.title}</strong><small>${track.artist}${full ? '' : ' · Preview'}</small></div></div>
-  <div class="player-middle"><div class="player-buttons">
-    ${button(icon('previous'), 'previous', 'icon quiet', '', 'aria-label="Previous track"')}
-    ${button(icon(audio.paused ? 'play' : 'pause'), 'toggle-audio', 'icon primary', '', 'aria-label="' + (audio.paused ? 'Play' : 'Pause') + '"')}
-    ${button(icon('next'), 'next', 'icon quiet', '', 'aria-label="Next track"')}
-  </div><div class="seek"><span id="elapsed">0:00</span><input id="seek" type="range" min="0" max="0" step="0.1" value="0" aria-label="Playback position"><span id="duration">0:00</span></div></div>
-  <div class="player-right">${button(icon(audio.muted ? 'mute' : 'volume'), 'mute', 'icon quiet', '', 'aria-label="' + (audio.muted ? 'Unmute' : 'Mute') + '"')}
-  ${button(icon('close'), 'stop', 'icon quiet', '', 'aria-label="Close player"')}</div>`;
-  progressAudio();
+  const height = canvas.clientHeight;
+  const y = height * (state.mode === 'garage' ? .44 : .82);
+  const metrics = roadMetrics(y);
+  const x = metrics.center + state.playerX * metrics.halfRoad * .66;
+  const scale = clamp(canvas.clientWidth / 390, .75, 1.22) * (state.mode === 'garage' ? 1.12 : 1);
+  drawCar(x, y, scale, state.color, state.car, true);
 }
 
-function progressAudio() {
-  if (!state.current) return;
-  const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
-  const seek = document.querySelector('#seek');
-  seek.max = duration;
-  seek.value = audio.currentTime;
-  document.querySelector('#elapsed').textContent = clock(audio.currentTime);
-  document.querySelector('#duration').textContent = clock(duration);
+function drawCar(x, y, scale, color, model, player = false) {
+  const w = 43 * scale;
+  const h = 70 * scale;
+  ctx.save();
+  ctx.translate(x, y);
+  if (!player) ctx.rotate(Math.PI);
+  ctx.shadowColor = player ? color + '88' : '#0008';
+  ctx.shadowBlur = player ? 20 * scale : 8 * scale;
+  ctx.fillStyle = '#14191f';
+  roundedRect(-w * .56, -h * .33, w * 1.12, h * .7, 7 * scale);
+  ctx.fill();
+  ctx.fillStyle = color;
+  roundedRect(-w * .48, -h * .5, w * .96, h, model === 'sport' ? 13 * scale : 9 * scale);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#b5e3e5';
+  ctx.beginPath();
+  ctx.moveTo(-w * .31, -h * .25);
+  ctx.lineTo(-w * .23, -h * .4);
+  ctx.quadraticCurveTo(0, -h * .46, w * .23, -h * .4);
+  ctx.lineTo(w * .31, -h * .25);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#253943';
+  roundedRect(-w * .31, -h * .08, w * .62, h * .22, 3 * scale);
+  ctx.fill();
+  ctx.fillStyle = '#ffe8a0';
+  roundedRect(-w * .38, -h * .46, w * .22, h * .07, 2 * scale);
+  ctx.fill();
+  roundedRect(w * .16, -h * .46, w * .22, h * .07, 2 * scale);
+  ctx.fill();
+  ctx.fillStyle = '#fa4352';
+  roundedRect(-w * .38, h * .35, w * .22, h * .08, 2 * scale);
+  ctx.fill();
+  roundedRect(w * .16, h * .35, w * .22, h * .08, 2 * scale);
+  ctx.fill();
+  if (model === 'sport') {
+    ctx.fillStyle = '#1c2028';
+    ctx.fillRect(-w * .57, h * .29, w * 1.14, 3 * scale);
+    ctx.fillRect(-w * .43, -h * .51, w * .86, 3 * scale);
+  }
+  if (model === 'rally') {
+    ctx.fillStyle = '#f8d45b';
+    ctx.fillRect(-w * .08, -h * .48, w * .16, h * .94);
+    ctx.fillStyle = '#23262a';
+    ctx.fillRect(-w * .59, h * .28, w * 1.18, 3 * scale);
+  }
+  ctx.restore();
 }
 
-async function play(id) {
-  const track = tracks.find(item => item.id === id);
-  if (!track) return;
-  const full = canPlay(state.account, track);
-  state.current = { track, full };
-  audio.src = '/api/audio/' + track.id + (full ? '?version=full' : '');
-  drawPlayer();
-  try {
-    await audio.play();
-    if (state.account && eligible(state.account.plan, 'plus') && state.account.flags.listeningHistory) {
-      await api('listened', { id }).then(data => { if (data.account.username === state.account?.username) state.account = data.account; }).catch(() => {});
-    }
-  } catch { flash('This track could not be played. Check your membership and try again.'); }
-}
-
-async function loadMore(field = 'feed') {
-  const previous = state.data?.[field];
-  if (!previous?.next) return;
-  const start = epoch;
-  const kind = field === 'photos' || page() === 'photos' ? 'photo' : 'post';
-  const params = new URLSearchParams({ kind, before: previous.next });
-  if (page() === 'photos' && state.photoMode === 'saved') params.set('saved', '1');
-  if (page() === 'member') params.set('member', state.data.member.username);
-  const next = await api('feed?' + params);
-  if (start === epoch) {
-    state.data[field] = { items: [...previous.items, ...next.items], next: next.next };
-    render();
-  }
-}
-
-async function action(name) {
-  const [key, id] = name.split('/');
-  if (key === 'close') return dialog.close();
-  if (key === 'refresh') return refresh();
-  if (key === 'retry') return init();
-  if (key === 'sync-account') { ({ account: state.account } = await api('session')); return refresh(); }
-  if (key === 'login' || key === 'signup') return auth(key);
-  if (key === 'photo') return openPhoto(id);
-  if (key === 'play') return play(id);
-  if (key === 'toggle-audio') return audio.paused ? audio.play() : audio.pause();
-  if (key === 'mute') { audio.muted = !audio.muted; return drawPlayer(); }
-  if (key === 'stop') { audio.pause(); audio.removeAttribute('src'); audio.load(); state.current = null; return drawPlayer(); }
-  if (key === 'next' || key === 'previous') {
-    const index = tracks.findIndex(track => track.id === state.current.track.id);
-    return play(tracks[(index + (key === 'next' ? 1 : -1) + tracks.length) % tracks.length].id);
-  }
-  if (key === 'more' || key === 'profile-posts' || key === 'profile-photos') return loadMore(key === 'profile-photos' ? 'photos' : 'feed');
-  if (key === 'photos') { state.photoMode = id; state.data = null; return refresh(); }
-  if (!state.account) return auth();
-  if (key === 'upload') return uploadDialog();
-  if (key === 'logout') {
-    await api('logout', {});
-    state.account = null;
-    if (state.current?.track.credits > 0 && state.current.full) await action('stop');
-    flash('Signed out.');
-    return refresh();
-  }
-  if (key === 'flag') ({ account: state.account } = await api('flags', { id, enabled: !state.account.flags[id] }));
-  if (key === 'favorite') {
-    const saved = !state.account.favorites.includes(id);
-    ({ account: state.account } = await api('favorites', { id, saved }));
-    flash(saved ? 'Photo saved.' : 'Photo removed from favorites.');
-    if (page() !== 'photos' || state.photoMode !== 'saved') return render();
-  }
-  if (['connect', 'withdraw', 'approve', 'drop'].includes(key)) {
-    await api('connect', { username: id, action: ({ connect: 'request', drop: 'remove' })[key] ?? key });
-    flash(({ connect: 'Connection request sent.', withdraw: 'Connection canceled.', approve: 'Connection approved.', drop: 'Connection removed.' })[key]);
-  }
-  if (key === 'remove') {
-    return modal('Remove this item?', '<p>It will be removed from your profile and the feed.</p><div class="actions">' + button('Remove item', 'confirm-remove/' + id, 'danger') + button('Cancel', 'close', 'secondary') + '</div>');
-  }
-  if (key === 'confirm-remove') {
-    await api('remove', { id });
-    dialog.close();
-    flash('Item removed.');
-  }
-  if (key === 'unlock') {
-    const track = tracks.find(item => item.id === id);
-    return modal('Unlock ' + track.title, '<p>This will use ' + track.credits + ' credits. The full track will be added to your account.</p><div class="actions">'
-      + (state.account.credits >= track.credits ? button('Unlock track', 'confirm-unlock/' + id, 'primary') : '<a class="button primary" href="#billing" data-action="close-link">Get credits</a>') + '</div>');
-  }
-  if (key === 'confirm-unlock') {
-    ({ account: state.account } = await api('unlock', { id }));
-    dialog.close();
-    flash('Track unlocked.');
-  }
-  if (key === 'checkout' || key === 'portal') {
-    if (key === 'checkout' && checkoutAttempt?.id !== id) checkoutAttempt = { id, requestId: crypto.randomUUID() };
-    const { url } = await api(key, key === 'checkout' ? checkoutAttempt : {});
-    if (typeof url !== 'string' || !['checkout.stripe.com', 'billing.stripe.com'].includes(new URL(url).hostname) || !url.startsWith('https://')) throw new Error('Checkout is currently unavailable.');
-    location.assign(url);
+function drawObstacle(item) {
+  const metrics = roadMetrics(item.y);
+  const x = metrics.center + item.lane * metrics.halfRoad * .66;
+  const scale = .35 + metrics.depth * .82;
+  if (item.type === 'coin') {
+    const radius = 8 * scale;
+    ctx.fillStyle = '#ffcf57';
+    ctx.shadowColor = '#ffc846';
+    ctx.shadowBlur = 13 * scale;
+    ctx.beginPath();
+    ctx.ellipse(x, item.y, radius, radius * 1.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = '#fff1ab';
+    ctx.lineWidth = 2 * scale;
+    ctx.stroke();
     return;
   }
-  return refresh();
-}
-
-async function submit(form) {
-  const data = new FormData(form);
-  const kind = form.dataset.form;
-  if (kind === 'search') {
-    state.search = data.get('query').trim();
-    if (page() === 'search') return refresh();
-    location.hash = 'search';
+  if (item.type === 'cone') {
+    ctx.fillStyle = '#ff8b45';
+    ctx.beginPath();
+    ctx.moveTo(x, item.y - 20 * scale);
+    ctx.lineTo(x - 12 * scale, item.y + 10 * scale);
+    ctx.lineTo(x + 12 * scale, item.y + 10 * scale);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#fff0d4';
+    ctx.fillRect(x - 7 * scale, item.y, 14 * scale, 4 * scale);
     return;
   }
-  if (kind === 'login' || kind === 'signup') {
-    ({ account: state.account } = await api(kind, Object.fromEntries(data)));
-    dialog.close();
-    flash(kind === 'signup' ? 'Welcome to Sidewave.' : 'Signed in.');
+  drawCar(x, item.y, scale, item.color, 'traffic');
+}
+
+function draw() {
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  ctx.clearRect(0, 0, width, height);
+  drawRoad();
+  for (const obstacle of state.obstacles) drawObstacle(obstacle);
+  if (state.mode !== 'crashed') drawPlayer();
+  if (state.mode === 'garage') {
+    const shade = ctx.createLinearGradient(0, 0, 0, height);
+    shade.addColorStop(0, '#101812aa');
+    shade.addColorStop(.36, '#10181222');
+    shade.addColorStop(1, '#10181299');
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, 0, width, height);
   }
-  if (kind === 'post') { await api('posts', Object.fromEntries(data)); flash('Post published.'); }
-  if (kind === 'settings') { ({ account: state.account } = await api('settings', Object.fromEntries(data))); flash('Profile saved.'); }
-  if (kind === 'upload') { await api('photos', data); dialog.close(); state.photoMode = 'all'; flash('Photo published.'); }
-  return refresh();
 }
 
-document.addEventListener('click', async event => {
-  if (event.target.closest('.skip')) { event.preventDefault(); document.querySelector('#content').focus(); return; }
-  const target = event.target.closest('[data-action]');
-  if (!target) return;
-  if (target.dataset.action === 'close-link') return dialog.close();
-  if (busy) return;
-  busy = true;
-  try { await action(target.dataset.action); } catch (error) { flash(error.message); }
-  finally { busy = false; }
-});
+function updateHud() {
+  document.querySelector('#distance').textContent = Math.floor(state.distance);
+  document.querySelector('#score').textContent = state.score.toLocaleString();
+  document.querySelector('#coins').textContent = state.coins;
+  document.querySelector('#best').textContent = state.best.toLocaleString();
+}
 
-document.addEventListener('submit', async event => {
-  const form = event.target.closest('[data-form]');
-  if (!form) return;
-  event.preventDefault();
-  if (busy) return;
-  busy = true;
-  const submitButton = form.querySelector('button[type="submit"], button:not([type])');
-  if (submitButton) submitButton.disabled = true;
-  try { await submit(form); } catch (error) {
-    const message = form.querySelector('[data-error]');
-    if (message) { message.textContent = error.message; message.hidden = false; } else flash(error.message);
-  } finally { busy = false; if (submitButton) submitButton.disabled = false; }
-});
+function setCar(car) {
+  if (!Object.hasOwn(cars, car)) return;
+  state.car = car;
+  localStorage.setItem('neonrun-car', car);
+  document.querySelector('#car-name').textContent = cars[car].name;
+  document.querySelectorAll('.car-choice').forEach(button => {
+    const selected = button.dataset.car === car;
+    button.classList.toggle('selected', selected);
+    button.setAttribute('aria-pressed', String(selected));
+  });
+  draw();
+}
 
-dialog.addEventListener('change', event => {
-  if (event.target.name !== 'photo') return;
-  const preview = dialog.querySelector('#upload-preview');
-  if (photoObjectUrl) URL.revokeObjectURL(photoObjectUrl);
-  const file = event.target.files[0];
-  photoObjectUrl = file && file.size <= 5 * 1024 * 1024 ? URL.createObjectURL(file) : null;
-  preview.hidden = !photoObjectUrl;
-  if (photoObjectUrl) preview.src = photoObjectUrl;
-});
+function setColor(color) {
+  state.color = color;
+  localStorage.setItem('neonrun-color', color);
+  document.documentElement.style.setProperty('--car-color', color);
+  document.querySelectorAll('.paint').forEach(button => {
+    const selected = button.dataset.color === color;
+    button.classList.toggle('selected', selected);
+    button.setAttribute('aria-pressed', String(selected));
+  });
+  draw();
+}
 
-dialog.addEventListener('close', () => {
-  if (photoObjectUrl) URL.revokeObjectURL(photoObjectUrl);
-  photoObjectUrl = null;
-});
-player.addEventListener('input', event => {
-  if (event.target.id === 'seek' && Number.isFinite(audio.duration)) audio.currentTime = Number(event.target.value);
-});
-audio.addEventListener('timeupdate', progressAudio);
-audio.addEventListener('loadedmetadata', progressAudio);
-audio.addEventListener('play', drawPlayer);
-audio.addEventListener('pause', drawPlayer);
-audio.addEventListener('ended', drawPlayer);
+function start() {
+  state.mode = 'racing';
+  state.distance = 0;
+  state.coins = 0;
+  state.score = 0;
+  state.playerX = 0;
+  state.obstacles = [];
+  state.spawnIn = 600;
+  state.elapsed = 0;
+  state.lastMilestone = 0;
+  state.lastFrame = performance.now();
+  garage.hidden = true;
+  result.hidden = true;
+  pauseScreen.hidden = true;
+  runHud.hidden = false;
+  touchControls.hidden = false;
+  document.querySelector('#pause').hidden = false;
+  document.querySelector('#pause').setAttribute('aria-label', 'Pause racing');
+  updateHud();
+  announce(state.assist
+    ? 'Accessible race started. Use left and right arrow keys, A and D, or the on-screen steering buttons. Lane callouts will announce upcoming traffic.'
+    : 'Race started. Use left and right arrow keys, A and D, or the on-screen steering buttons to dodge traffic and cones. Collect coins.');
+  document.querySelector('[data-steer="-1"]').focus();
+  requestAnimationFrame(loop);
+}
 
-window.addEventListener('hashchange', () => {
-  if (currentRoute() === 'content') { document.querySelector('#content')?.focus(); return; }
-  state.data = null;
-  state.error = '';
-  render();
-  refresh();
-  window.scrollTo(0, 0);
-  document.querySelector('#content')?.focus({ preventScroll: true });
-});
+function endRun() {
+  state.mode = 'crashed';
+  const newBest = state.score > state.best;
+  state.best = Math.max(state.best, state.score);
+  localStorage.setItem('neonrun-best', String(state.best));
+  updateHud();
+  document.querySelector('#final-distance').textContent = Math.floor(state.distance);
+  document.querySelector('#final-score').textContent = state.score.toLocaleString();
+  document.querySelector('#final-coins').textContent = state.coins;
+  document.querySelector('#result-kicker').textContent = newBest ? 'NEW PERSONAL BEST' : 'RUN OVER';
+  document.querySelector('#result-title').textContent = state.distance > 800 ? 'Legendary drive!' : 'One more run?';
+  document.querySelector('#pause').hidden = true;
+  touchControls.hidden = true;
+  result.hidden = false;
+  announce(`Race over. You drove ${Math.floor(state.distance)} meters, scored ${state.score}, and collected ${state.coins} coins.`);
+  document.querySelector('#again').focus();
+}
 
-async function init() {
-  state.failure = '';
-  state.connecting = true;
-  render();
-  try {
-    const session = await api('session');
-    state.account = session.account;
-    state.payments = session.payments;
-    if (new URLSearchParams(location.search).get('payment') === 'return') {
-      history.replaceState(null, '', '/#billing');
-      flash('Welcome back. Your purchase will appear after payment confirmation.');
+function spawnObstacle() {
+  const roll = Math.random();
+  const type = roll < .2 ? 'coin' : roll < .4 ? 'cone' : 'car';
+  const lane = Math.floor(Math.random() * 3) - 1;
+  state.obstacles.push({
+    type,
+    lane,
+    y: roadMetrics(canvas.clientHeight * .26).horizon + 6,
+    color: ['#f3a83b', '#56a5d6', '#9c79d0', '#e7e5df'][Math.floor(Math.random() * 4)]
+  });
+  if (state.assist) {
+    const laneName = ['left', 'center', 'right'][lane + 1];
+    announce(type === 'coin'
+      ? `Coin ahead in the ${laneName} lane. Steer into it to collect.`
+      : `Obstacle ahead in the ${laneName} lane. Steer to another lane.`);
+  }
+}
+
+function loop(now) {
+  if (state.mode !== 'racing') return;
+  const delta = Math.min((now - state.lastFrame) / 1000, .04);
+  state.lastFrame = now;
+  state.elapsed += delta;
+  const setup = cars[state.car];
+  const speed = (335 * setup.speed + Math.min(state.distance * .24, 190)) * (state.assist ? .68 : 1);
+  const steerKeys = Number(state.keys.has('ArrowRight') || state.keys.has('d') || state.keys.has('D'))
+    - Number(state.keys.has('ArrowLeft') || state.keys.has('a') || state.keys.has('A'));
+  state.steering = steerKeys;
+  state.playerX = clamp(state.playerX + steerKeys * delta * 1.55 * setup.handling, -0.91, 0.91);
+  state.distance += speed * delta * .045;
+  state.score = Math.floor(state.distance) + state.coins * 50;
+  state.roadOffset += speed * delta;
+  state.spawnIn -= delta * 1000;
+  if (state.spawnIn <= 0) {
+    spawnObstacle();
+    state.spawnIn = state.assist
+      ? random(2050, 2450)
+      : Math.max(610, 1160 - state.distance * .45) + random(-160, 190);
+  }
+  const playerY = canvas.clientHeight * .82;
+  const playerLanePosition = state.playerX;
+  for (const item of state.obstacles) item.y += speed * delta;
+  for (const item of state.obstacles) {
+    if (item.hit || Math.abs(item.y - playerY) > 24) continue;
+    if (Math.abs(item.lane - playerLanePosition) < (item.type === 'coin' ? .24 : .22)) {
+      item.hit = true;
+      if (item.type === 'coin') {
+        state.coins += 1;
+        announce(`Coin collected. ${state.coins} ${state.coins === 1 ? 'coin' : 'coins'} so far.`);
+      }
+      else {
+        draw();
+        endRun();
+        return;
+      }
     }
-  } catch { state.failure = 'Sidewave could not connect to its server.'; }
-  state.connecting = false;
-  if (state.failure) render();
-  else await refresh();
+  }
+  state.obstacles = state.obstacles.filter(item => item.y < canvas.clientHeight + 40 && !item.hit);
+  const milestone = Math.floor(state.distance / 100);
+  if (milestone > state.lastMilestone) {
+    state.lastMilestone = milestone;
+    announce(`${milestone * 100} meters. Score ${state.score}. ${state.coins} coins collected.`);
+  }
+  draw();
+  updateHud();
+  requestAnimationFrame(loop);
 }
 
-init();
+function pause() {
+  if (state.mode === 'racing') {
+    state.mode = 'paused';
+    pauseScreen.hidden = false;
+    touchControls.hidden = true;
+    document.querySelector('#pause').textContent = '▶';
+    document.querySelector('#pause').setAttribute('aria-label', 'Resume racing');
+    announce(`Race paused at ${Math.floor(state.distance)} meters.`);
+    document.querySelector('#resume').focus();
+  } else if (state.mode === 'paused') {
+    state.mode = 'racing';
+    pauseScreen.hidden = true;
+    touchControls.hidden = false;
+    document.querySelector('#pause').textContent = 'Ⅱ';
+    document.querySelector('#pause').setAttribute('aria-label', 'Pause racing');
+    announce('Race resumed.');
+    document.querySelector('#pause').focus();
+    state.lastFrame = performance.now();
+    requestAnimationFrame(loop);
+  }
+}
+
+document.querySelectorAll('.car-choice').forEach(button => {
+  button.addEventListener('click', () => setCar(button.dataset.car));
+});
+document.querySelectorAll('.paint').forEach(button => {
+  button.addEventListener('click', () => setColor(button.dataset.color));
+});
+document.querySelector('#start').addEventListener('click', start);
+document.querySelector('#again').addEventListener('click', start);
+document.querySelector('#pause').addEventListener('click', pause);
+document.querySelector('#resume').addEventListener('click', pause);
+document.querySelector('#assist-mode').addEventListener('change', event => {
+  state.assist = event.target.checked;
+  localStorage.setItem('neonrun-assist', String(state.assist));
+  announce(state.assist
+    ? 'Accessible race mode is on. Traffic moves more slowly, and upcoming lanes are announced during the race.'
+    : 'Accessible race mode is off.');
+});
+document.querySelector('#garage-button').addEventListener('click', () => {
+  state.mode = 'garage';
+  result.hidden = true;
+  garage.hidden = false;
+  runHud.hidden = true;
+  document.querySelector('#start').focus();
+  announce('Garage. Choose a car and paint, then start racing.');
+  draw();
+});
+window.addEventListener('resize', () => { resize(); draw(); });
+window.addEventListener('keydown', event => {
+  if (['ArrowLeft', 'ArrowRight', ' '].includes(event.key)) event.preventDefault();
+  state.keys.add(event.key);
+  if (event.key === 'Escape' && ['racing', 'paused'].includes(state.mode)) pause();
+  if (event.key === ' ' && state.mode === 'garage') start();
+  if (event.key === ' ' && state.mode === 'crashed') start();
+});
+window.addEventListener('keyup', event => state.keys.delete(event.key));
+window.addEventListener('blur', () => state.keys.clear());
+document.querySelectorAll('[data-steer]').forEach(button => {
+  const steering = Number(button.dataset.steer);
+  const press = event => {
+    event.preventDefault();
+    state.keys.add(steering < 0 ? 'ArrowLeft' : 'ArrowRight');
+  };
+  const release = () => state.keys.delete(steering < 0 ? 'ArrowLeft' : 'ArrowRight');
+  button.addEventListener('pointerdown', press);
+  button.addEventListener('pointerup', release);
+  button.addEventListener('pointerleave', release);
+  button.addEventListener('pointercancel', release);
+  button.addEventListener('click', () => {
+    const currentLane = Math.round(state.playerX / .66);
+    state.playerX = clamp(currentLane + steering, -1, 1) * .66;
+  });
+});
+
+document.querySelector('#assist-mode').checked = state.assist;
+setCar(state.car);
+setColor(state.color);
+document.querySelector('#best').textContent = state.best.toLocaleString();
+resize();
+draw();
